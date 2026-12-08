@@ -14,17 +14,25 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Prepare app
+      - run: unzip -o "$(ls *.zip | head -1)" -d app
+      - name: Firebase config
+        working-directory: app
+        env:
+          FB: ${{ secrets.FIREBASE_CONFIG }}
+        run: if [ -n "$FB" ]; then echo "$FB" > src/firebase-config.json; fi
+      - name: Build web
+        working-directory: app
         run: |
-          mkdir -p www
-          cp Bubbles.html www/index.html
-          npm init -y
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
-          echo '{"appId":"app.bubbles.chat","appName":"Bubbles","webDir":"www","server":{"androidScheme":"https"}}' > capacitor.config.json
-      - run: npx cap add android
-      - run: npx cap sync android
-      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+          npm install
+          npm run build:web
+          npx cap add android
+          node tools/android-setup.mjs
+          npx capacitor-assets generate --android
+          npx cap sync android
+      - name: Build APK
+        working-directory: app/android
+        run: chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: bubbles-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
